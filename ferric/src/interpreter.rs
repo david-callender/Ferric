@@ -466,6 +466,7 @@ impl<'a, W: Write> Interpreter<'a, W> {
                     "substr" => builtin_substr(args)?,
                     "len" => builtin_len(args)?,
                     "clock" => builtin_clock(self, args)?,
+                    "fs_read" => builtin_fs_read(args)?,
                     "unix_time" => builtin_unix_time(args)?,
                     "sleep" => builtin_sleep(args)?,
                     _ => {
@@ -744,6 +745,13 @@ fn builtin_len(mut args: Args) -> Res<RuntimeVal> {
     Ok(RuntimeVal::Number(string.len() as f64))
 }
 
+fn builtin_fs_read(mut args: Args) -> Res<RuntimeVal> {
+    let path = args.next_string()?;
+    args.finish()?;
+    let contents = std::fs::read_to_string(path.as_ref()).expect("fs_read(): could not read file");
+    Ok(RuntimeVal::String(contents.into()))
+}
+
 fn builtin_clock<W: Write>(i: &mut Interpreter<'_, W>, args: Args) -> Res<RuntimeVal> {
     args.finish()?;
 
@@ -806,6 +814,19 @@ mod tests {
         interpreter.interpret(&expr).unwrap();
 
         assert_eq!(out, b"4\n5\n");
+    }
+
+    #[test]
+    fn fs_read_returns_file_contents() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        let mut out = sink();
+        let mut interpreter = Interpreter::test(&mut out);
+        let expr = expr!(Call(Ident("fs_read"), [StrLit(path)]));
+        let expected = std::fs::read_to_string(path).unwrap();
+        assert_eq!(
+            interpreter.evaluate(&expr).unwrap(),
+            RuntimeVal::String(expected.into())
+        );
     }
 
     #[test]
